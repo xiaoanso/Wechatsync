@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import { crx } from '@crxjs/vite-plugin'
 import yaml from '@modyfi/vite-plugin-yaml'
 import { resolve } from 'path'
+import { createRequire } from 'node:module'
 import { copyFileSync, mkdirSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'fs'
 import baseManifest from './manifest.json'
 
@@ -78,8 +79,24 @@ function copyStaticFilesPlugin() {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, __dirname, '')
   const isDev = mode === 'development'
+  if (!isDev && (!env.VITE_GA_MEASUREMENT_ID || !env.VITE_GA_API_SECRET)) {
+    console.warn(
+      '\n⚠️  [Analytics Warning] VITE_GA_MEASUREMENT_ID or VITE_GA_API_SECRET is missing in packages/extension/.env!\n' +
+      '   GA4 events will be disabled in this build. Set both keys in packages/extension/.env before packaging a release.\n'
+    )
+  }
   return {
     plugins: [
+      {
+        name: 'worker-markdown-entities',
+        enforce: 'pre',
+        resolveId(source, importer) {
+          // Markdown 解析也运行在 Service Worker；该依赖的 browser 入口依赖 document。
+          if (source === 'decode-named-character-reference' && importer) {
+            return createRequire(importer).resolve(source)
+          }
+        },
+      },
       react(),
       yaml(),
       crx({ manifest }),
